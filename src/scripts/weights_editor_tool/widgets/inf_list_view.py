@@ -388,8 +388,9 @@ class InfListView(QtWidgets.QListView):
         """
         self.beginUpdate()
         try:
+            infs = sorted(skinnedObj.infs[:], key=lambda x: x.lower())
             self.listModel.clear()
-            self.listModel.infs = skinnedObj.infs[:]
+            self.listModel.infs = infs
 
             if showAll:
                 joints = sorted(cmds.ls(type="joint"))
@@ -429,9 +430,12 @@ class InfListModel(QtGui.QStandardItemModel):
         self._sizeHint = QtCore.QSize(1, 26)
         self._textColor = QtGui.QColor(QtCore.Qt.white)
         self._lockedTextColor = QtGui.QColor(140, 140, 140)
+        self._activeInfTextColor = QtGui.QColor(QtCore.Qt.white)
+        self._lockedActiveInfTextColor = QtGui.QColor(QtCore.Qt.black)
+        self._missingTextColor = QtGui.QColor(255, 200, 200)
         self._lockedBackgroundColor = QtGui.QColor(70, 70, 70)
+        self._missingBackgroundColor = QtGui.QColor(55, 40, 40)
         self._activeInfBackgroundColor = QtGui.QColor(60, 170, 60)
-        self._activeInfTextColor = QtGui.QColor(QtCore.Qt.black)
 
     def getColorInf(self) -> str:
         """Returns the current active influence being colored."""
@@ -473,19 +477,21 @@ class InfListModel(QtGui.QStandardItemModel):
                     if self._editorInstance.locks[infIndex]:
                         return self._lockedBackgroundColor
                 else:
-                    return QtGui.QColor(55, 40, 40)
+                    return self._missingBackgroundColor
         elif role == QtCore.Qt.ForegroundRole:
             # Show locked influences.
             if infName in self._editorInstance.obj.infs:
                 infIndex = self._editorInstance.obj.infs.index(infName)
                 if self._editorInstance.locks[infIndex]:
                     if infName == colorInf:
-                        return self._activeInfTextColor
+                        return self._lockedActiveInfTextColor
                     else:
                         return self._lockedTextColor
-                return self._textColor
+
+                if infName == colorInf:
+                    return self._activeInfTextColor
             else:
-                return QtGui.QColor(255, 200, 200)
+                return self._missingTextColor
         elif role == QtCore.Qt.SizeHintRole:
             return self._sizeHint
         elif role == QtCore.Qt.DecorationRole:

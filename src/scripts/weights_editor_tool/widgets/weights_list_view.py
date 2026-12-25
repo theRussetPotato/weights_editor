@@ -25,12 +25,17 @@ class ListView(abstract_weights_view.AbstractWeightsView):
         self._sortInfByNameAction.setText("Sort by inf name")
         self._sortInfByNameAction.triggered.connect(self._onSortInfByNameTriggered)
 
-        self.horizontalHeader().hide()
-        self._headerContextMenu.addAction(self._sortInfByNameAction)
-
         tableModel = ListModel(editorInstance, parent=self)
         self._setModel(tableModel)
-        self.horizontalHeader().setStretchLastSection(True)
+
+        self._headerContextMenu.addAction(self._sortInfByNameAction)
+        self.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._onHeaderCustomContextMenuTriggered)
+
+        self.horizontalHeader().hide()
+        self.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        self.horizontalHeader().setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.Fixed)
+        self.horizontalHeader().resizeSection(1, 70)
 
     def mousePressEvent(self, event: QtGui.QMouseEvent) -> None:
         """
@@ -91,7 +96,7 @@ class ListView(abstract_weights_view.AbstractWeightsView):
         self.beginUpdate()
         selectionData = self.saveTableSelection()
 
-        self.tableModel.displayInfs.sort(reverse=order)
+        self.tableModel.displayInfs.sort(reverse=order, key=lambda x: x.lower())
 
         self.endUpdate()
         self.loadTableSelection(selectionData)
@@ -113,6 +118,23 @@ class ListView(abstract_weights_view.AbstractWeightsView):
 
         self.endUpdate()
         self.loadTableSelection(selectionData)
+
+    def _onHeaderCustomContextMenuTriggered(self, point: QtCore.QPoint) -> None:
+        """
+        Displays the influence context menu at the requested global position.
+
+        Args:
+            point (QPoint): Local coordinates where the menu was requested.
+        """
+        index = self.indexAt(point)
+        if not index.isValid():
+            return
+
+        if index.column() != 0:
+            return
+
+        self._header.lastIndex = index.row()  # Set this row so it's used in the events.
+        self._headerContextMenu.exec_(self.mapToGlobal(point))
 
     def _onSortByWeightsAscendingTriggered(self) -> None:
         """Triggers a reorder of the list based on weight values in ascending order."""
@@ -228,28 +250,9 @@ class ListView(abstract_weights_view.AbstractWeightsView):
     def fitHeadersToContents(self) -> None:
         """
         Dynamically resizes the vertical header width based on influence name length.
+        No longer needed here.
         """
-        width = 0
-        infs = self.displayInfs()
-
-        if infs and self._editorInstance.vertIndexes:
-            if self.tableModel.displayShortNames:
-                infs = [inf.split("|")[-1].split(":")[-1] for inf in infs]
-
-            fontMetrics = self._editorInstance.fontMetrics()
-            padding = 25
-            iconSize = self.tableModel.jointIcon.width()
-
-            textWidths = []
-            for inf in infs:
-                if hasattr(fontMetrics, "horizontalAdvance"):
-                    textWidth = fontMetrics.horizontalAdvance(inf)
-                else:
-                    textWidth = fontMetrics.width(inf)  # PySide2 compatible.
-                textWidths.append(textWidth)
-            width = sorted(textWidths)[-1] + padding + iconSize
-
-        self.verticalHeader().size = QtCore.QSize(width, 0)
+        pass
 
 
 class ListModel(abstract_weights_view.AbstractModel):
@@ -273,7 +276,12 @@ class ListModel(abstract_weights_view.AbstractModel):
         self.averageWeights = {}
         self.lockIcon = utils.loadPixmap("inf_view/lock.png", height=24)
         self.jointIcon = utils.loadPixmap("inf_view/joint.png", height=24)
-        self._validDataRoles = (QtCore.Qt.ForegroundRole, QtCore.Qt.DisplayRole, QtCore.Qt.EditRole, QtCore.Qt.BackgroundRole, QtCore.Qt.DecorationRole)
+        self._validDataRoles = (QtCore.Qt.ForegroundRole,
+                                QtCore.Qt.DisplayRole,
+                                QtCore.Qt.EditRole,
+                                QtCore.Qt.BackgroundRole,
+                                QtCore.Qt.DecorationRole,
+                                QtCore.Qt.ToolTipRole)
     
     def rowCount(self, parent: QtCore.QModelIndex) -> int:
         """
@@ -286,12 +294,25 @@ class ListModel(abstract_weights_view.AbstractModel):
     
     def columnCount(self, parent: QtCore.QModelIndex) -> int:
         """
-        Returns 1, as this view displays a single column of average values.
+        Returns 2, as this view displays 2 columns of influences and average values.
         """
-        if self.displayInfs and self._editorInstance.vertIndexes:
-            return 1
+        return 2
+
+    def flags(self, index: QtCore.QModelIndex) -> QtCore.Qt.ItemFlags:
+        """
+        Sets the interaction state for the cells.
+
+        Returns:
+            Enabled | Selectable | Editable.
+        """
+        defaultFlags = QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable | QtCore.Qt.ItemIsEditable
+        if not index.isValid():
+            return defaultFlags
+
+        if index.column() == 0:
+            return QtCore.Qt.ItemIsEnabled
         else:
-            return 0
+            return defaultFlags
 
     def data(self, index: QtCore.QModelIndex, role: QtCore.Qt.ItemDataRole) -> Any:
         """
@@ -303,24 +324,74 @@ class ListModel(abstract_weights_view.AbstractModel):
         if not index.isValid():
             return
 
-        if role in self._validDataRoles:
+        if role not in self._validDataRoles:
+            return
+
+        column = index.column()
+        row = index.row()
+
+        if column == 0:
+            if role == QtCore.Qt.DecorationRole:
+                inf = self.displayInfs[row]
+                icon = self.jointIcon
+
+                if inf in self._editorInstance.obj.infs:
+                    # Show locked influence icons.
+                    infIndex = self._editorInstance.obj.infs.index(inf)
+                    if self._editorInstance.locks[infIndex]:
+                        icon = self.lockIcon
+
+                return icon
+            elif role == QtCore.Qt.ForegroundRole:
+                # Color text.
+                inf = self.displayInfs[row]
+                if inf not in self._editorInstance.obj.infs:
+                    return
+
+                infIndex = self._editorInstance.obj.infs.index(inf)
+                isLocked = self._editorInstance.locks[infIndex]
+
+                if self._editorInstance.colorInfluence is not None and self._editorInstance.colorInfluence == inf:
+                    # Color text as active.
+                    if isLocked:
+                        return self._lockedActiveInfTextColor
+                    else:
+                        return self._activeInfTextColor
+                else:
+                    if isLocked:
+                        # Color text as locked.
+                        return self._lockedTextColor
+            elif role == QtCore.Qt.BackgroundColorRole:
+                if self.headerColors:
+                    # Color background using softimage colors.
+                    color = self.headerColors[row]
+                    if color is not None:
+                        return color
+                else:
+                    inf = self.getInf(row)
+                    if self._editorInstance.colorInfluence is not None and self._editorInstance.colorInfluence == inf:
+                        # Color bg as active.
+                        return self._headerActiveInfBackgroundColor
+                    infIndex = self._editorInstance.obj.infs.index(inf)
+                    isLocked = self._editorInstance.locks[infIndex]
+                    if isLocked:
+                        # Color bg as locked.
+                        return self._lockedBackgroundColor
+                    # Color bg as normal.
+                    return self._headerBackgroundColor
+            elif role == QtCore.Qt.ToolTipRole:
+                inf = self.getInf(row)
+                return inf
+            else:
+                inf = self.getInf(row)
+                return inf
+        else:
             inf = self.getInf(index.row())
             value = self.getAverageWeight(inf)
-            
+
             if role == QtCore.Qt.ForegroundRole:
                 textColor = self._getWeightTextColor(inf, value)
                 return textColor
-                '''infIndex = self._editorInstance.obj.infs.index(inf)
-                isLocked = self._editorInstance.locks[infIndex]
-                if isLocked:
-                    return self._lockedTextColor
-
-                if value != 0 and value < 0.001:
-                    return self._lowWeightsTextColor
-                elif value == 0:
-                    return self._zeroWeightsTextColor
-                elif value >= 0.999:
-                    return self._fullWeightsTextColor'''
             elif role == QtCore.Qt.BackgroundRole:
                 infIndex = self._editorInstance.obj.infs.index(inf)
                 isLocked = self._editorInstance.locks[infIndex]
@@ -415,7 +486,10 @@ class ListModel(abstract_weights_view.AbstractModel):
                         inf = inf.split("|")[-1].split(":")[-1]
                     return inf
             else:
-                return "Average values"
+                if index == 0:
+                    return "Inf"
+                else:
+                    return "Values (Avg)"
         elif role == QtCore.Qt.ToolTipRole:
             if orientation == QtCore.Qt.Vertical:
                 if self.displayInfs and index < len(self.displayInfs):

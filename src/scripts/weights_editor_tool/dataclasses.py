@@ -228,6 +228,7 @@ class ToolSettings:
     enableScalePresets: bool = True
     enableSetPresets: bool = True
     checkForUpdatesOnOpen: bool = True
+    pinObj: bool = False
     pinView: bool = False
     showAllInfs: bool = False
     autoSelectVertexFromCell: bool = True
@@ -244,6 +245,7 @@ class ToolSettings:
     hotkeys: Optional[HotkeySettings] = None
     lastBrowserPath: Optional[str] = None
     currentViewType: WeightViewType = WeightViewType.List
+    toolSize: tuple[int, int] = (0, 0)
     addPresetValues: tuple[float] = (-0.1, -0.05, -0.01, 0.01, 0.05, 0.1)
     scalePresetValues: tuple[float] = (-25.0, -10.0, -5.0, 5.0, 10.0, 25.0)
     setPresetValues: tuple[float] = (0.0, 0.1, 0.25, 0.5, 0.75, 1.0)

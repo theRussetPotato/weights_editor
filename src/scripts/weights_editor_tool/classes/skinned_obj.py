@@ -431,7 +431,7 @@ class SkinnedObj:
         Returns:
             A list of influence names.
         """
-        return sorted(utils.getInfs(self.skinCluster))
+        return sorted(utils.getInfs(self.skinCluster), key=lambda x: x.lower())
 
     def selectInfVertexes(self, infs: list[str]) -> None:
         """

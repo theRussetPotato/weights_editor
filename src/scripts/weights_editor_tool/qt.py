@@ -29,30 +29,5 @@ except ModuleNotFoundError:
 
     setattr(QtCore.Qt, "BackgroundColorRole", getattr(QtCore.Qt, "BackgroundRole"))
     setattr(QtCore.Qt, "TextColorRole", getattr(QtCore.Qt, "ForegroundRole"))
-
-    '''qtEnumMappings = [
-        QtCore.Qt.Orientation,
-        QtCore.Qt.WindowType,
-        QtCore.Qt.WidgetAttribute,
-        QtCore.Qt.FocusPolicy,
-        QtCore.Qt.TransformationMode,
-        QtCore.Qt.ShortcutContext,
-        QtCore.Qt.TextInteractionFlag,
-        QtCore.Qt.CursorShape,
-        QtCore.Qt.PenStyle,
-        QtCore.Qt.ContextMenuPolicy,
-        QtCore.Qt.AlignmentFlag,
-        QtCore.Qt.MouseButton,
-        QtCore.Qt.GlobalColor,
-        QtCore.Qt.ItemDataRole,
-        QtCore.Qt.ToolTip,
-        QtCore.Qt.SortOrder
-    ]
-
-    for enumClass in qtEnumMappings:
-        for enumItem in enumClass:
-            setattr(QtCore.Qt, enumItem.name, enumItem)'''
-
-
 except ModuleNotFoundError:
     raise NotImplementedError(f"Unable to import 'PySide2' or 'PySide6'")

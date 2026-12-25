@@ -130,12 +130,20 @@ class WeightsEditor(QtWidgets.QWidget):
         self._applyCurrentToolSettings()
         self._updateWindowTitle()
 
-        # Resize and move the tool's window.
+        # Move this tool to the main window's center.
         self.move(
             self.parent().geometry().center().x() - self.width()/2,
             self.parent().geometry().topLeft().y())
-        self.resize(self.width(), 900)
-        self._resizeWindowWidthByWeightsView()
+
+        # Resize this tool.
+        width, height = self._toolSettings.toolSize
+        if width != 0 and height != 0:
+            # Use previous session's size.
+            self.resize(width, height)
+        else:
+            # Resize to a decent starting point.
+            self.resize(self.width(), 900)
+            self._resizeWindowWidthByWeightsView()
 
         if self._toolSettings.checkForUpdatesOnOpen:
             self._fetchLatestToolVersion(quiet=True)
@@ -304,6 +312,16 @@ class WeightsEditor(QtWidgets.QWidget):
             maximumHeight=None)
         self._pickObjButton.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Preferred)
 
+        self._pinObjButton = CustomButton(
+            "",
+            icon="interface/pin_bw.png",
+            toolTip="Enabled: Pin current mesh.\n"
+                    "Disabled: Auto-switch when selecting a new mesh.",
+            iconSize=headerIconSize,
+            checkable=True,
+            maximumHeight=None)
+        self._pinObjButton.toggled.connect(self._onPinObjToggled)
+
         self._refreshButton = CustomButton(
             "",
             icon="interface/refresh.png",
@@ -313,7 +331,7 @@ class WeightsEditor(QtWidgets.QWidget):
             maximumHeight=None)
 
         self._headerLayout = utils.wrapLayout(
-            [self._settingsButton, self._pickObjButton, self._refreshButton],
+            [self._settingsButton, self._pickObjButton, self._pinObjButton, self._refreshButton],
             orientation=QtCore.Qt.Horizontal,
             margins=[5, 5, 5, 5])
 
@@ -1067,6 +1085,9 @@ class WeightsEditor(QtWidgets.QWidget):
         """
         Serializes current tool settings and saves them to a JSON file in the user's maya directory.
         """
+        # Save tool's size.
+        self._toolSettings.toolSize = (self.width(), self.height())
+
         # Serialize the settings.
         serializedToolSettings = self._toolSettings.serialize()
 
@@ -1110,6 +1131,7 @@ class WeightsEditor(QtWidgets.QWidget):
             self._pruneInfCountSpinBox.setValue(self._toolSettings.pruneMaxInfsValue)
 
             # Set bool values.
+            self._pinObjButton.setChecked(self._toolSettings.pinObj)
             self._showAllInfsButton.setChecked(self._toolSettings.showAllInfs)
             self._hideVertColorsButton.setChecked(self._toolSettings.hideVertColors)
             self._showInfsViewAction.setVisible(self._toolSettings.showInfView)
@@ -1266,7 +1288,7 @@ class WeightsEditor(QtWidgets.QWidget):
                 vertInfs = self.obj.skinData.getVertexInfs(vertIndex)
                 infs = infs.union(vertInfs)
 
-        return sorted(list(infs))
+        return sorted(list(infs), key=lambda x: x.lower())
 
     def _recollectTableData(
             self, updateSkinData: bool = True, updateVerts: bool = True,
@@ -1872,6 +1894,13 @@ class WeightsEditor(QtWidgets.QWidget):
         Args:
             *args: Variable arguments passed by the Maya callback.
         """
+        # If pin is not enabled, try to switch object to the current selection if it's a mesh.
+        if not self._pinObjButton.isChecked():
+            newObj = utils.getSelectedMesh()
+            if newObj is not None and newObj != self.obj.name:
+                print(f"switching to {newObj}")
+                self._updateObj(newObj)
+                return
         # Check if the current object is valid.
         if self.obj.isValid() and self.obj.hasValidSkin():
             # Toggle influence colors if component selection mode changes.
@@ -1903,11 +1932,8 @@ class WeightsEditor(QtWidgets.QWidget):
         """
         response = networkReply.readAll()
         data = json.loads(bytes(response))
-
-        # TODO: Need to better handle this.
         # It's possible that the Git API exceeds its limit and won't return the data we need.
         if "tag_name" not in data:
-            cmds.warning("Weights Editor - could not check for latest version from Git since requests have exceeded")
             return
 
         latestVersion = data["tag_name"]
@@ -2423,6 +2449,10 @@ class WeightsEditor(QtWidgets.QWidget):
         self._weightsListView.setVisible(not enabled)
         self._weightsTableView.setVisible(enabled)
         self._recollectTableData()
+
+    def _onPinObjToggled(self, enabled: bool) -> None:
+        """Sets tool setting for 'pinObj'."""
+        self._toolSettings.pinObj = enabled
 
     def _onPinWeightsViewToggled(self, enabled: bool) -> None:
         """

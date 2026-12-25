@@ -129,6 +129,9 @@ class AbstractWeightsView(QtWidgets.QTableView):
         Args:
             paintEvent (QPaintEvent): The Qt paint event.
         """
+        if not isinstance(paintEvent, QtGui.QPaintEvent):
+            return
+
         if self.model().rowCount(self) == 0:
             if not self._editorInstance.obj.isValid():
                 message = ("Select a skinned object and push\n"
@@ -176,6 +179,9 @@ class AbstractWeightsView(QtWidgets.QTableView):
 
         # Begins edit on current cell.
         if event.button() == QtCore.Qt.MouseButton.RightButton:
+            targetIndex = self.indexAt(event.pos())
+            if not targetIndex.isValid():
+                return
             # Save this prior to any changes.
             self._oldSkinData = self._editorInstance.obj.skinData.copy()
             self.edit(self.currentIndex())
@@ -407,7 +413,10 @@ class AbstractModel(QtCore.QAbstractTableModel):
         self._lockedTextColor = QtGui.QColor(140, 140, 140)
         self._lockedBackgroundColor = QtGui.QColor(70, 70, 70)
         self._headerLockedTextColor = QtGui.QColor(QtCore.Qt.black)
+        self._lockedActiveInfTextColor = QtGui.QColor(QtCore.Qt.black)
+        self._activeInfTextColor = QtGui.QColor(QtCore.Qt.white)
         self._headerActiveInfBackgroundColor = QtGui.QColor(60, 170, 60)
+        self._headerBackgroundColor = QtGui.QColor(85, 85, 85)
 
         # This is a blank icon to give whitespace from the text, otherwise the text is too near the cell's edge.
         self._spacerIcon = QtGui.QPixmap(3, 1)
